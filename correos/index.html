@@ -341,6 +341,7 @@ const LOGO = "https://instituto-seneca.edu/wp-content/uploads/2025/07/Logo-senec
 const HERO = "https://instituto-seneca.edu/wp-content/uploads/2026/09/hero-graduados.jpg-scaled.jpg";
 const VIDEO_MINIATURA = "https://instituto-seneca.edu/wp-content/uploads/2026/08/testimonios.png";
 const ICONO_WA = "https://instituto-seneca.edu/wp-content/uploads/2026/08/icono-whatsapp-final.png";
+const PRIVACIDAD = "https://instituto-seneca.edu/politica-de-privacidad/";
 const RAZON_SOCIAL = "Séneca Centro Internacional de Postgrado, S.L. · CIF B88642525 · Velázquez 86 B, Planta Baja, 28006 Madrid";
 
 const LINEAS = {
@@ -492,7 +493,7 @@ function pie(baja, razon, privacidad) {
   return `<tr><td class="pad" style="background:#f7f8fa;border-top:1px solid #e5e8ed;padding:22px 42px;text-align:center;${FUENTE}">`
     + `<div style="font-size:11px;line-height:1.6;color:#7b8390;">Instituto Séneca · Madrid, España · <a href="https://instituto-seneca.edu" style="color:${AZUL};text-decoration:none;">instituto-seneca.edu</a></div>`
     + `<div style="font-size:10px;line-height:1.6;color:#9ba1ab;margin-top:9px;">Recibes este mensaje porque solicitaste información sobre nuestros programas y aceptaste recibir comunicaciones del Instituto Séneca.<br>`
-    + `${esc(razon || RAZON_SOCIAL)} · <a href="${attr(privacidad) || "[EDITAR: URL_POLITICA_PRIVACIDAD]"}" style="color:${AZUL};">Política de privacidad</a><br>${baja}</div></td></tr>`;
+    + `${esc(razon || RAZON_SOCIAL)} · <a href="${attr(privacidad) || PRIVACIDAD}" style="color:${AZUL};">Política de privacidad</a><br>${baja}</div></td></tr>`;
 }
 
 function documento(tituloPestana, preencabezado, filas) {
@@ -663,6 +664,9 @@ if (typeof document !== "undefined") {
     e.textContent = faltan ? `Faltan ${faltan} ${faltan === 1 ? "texto" : "textos"} por completar` : "Listo para copiar";
     e.className = "estado " + (faltan ? "pendiente" : "ok");
     form.querySelectorAll("input[type=text], input[type=url], textarea").forEach(el => el.classList.toggle("por-editar", el.value.includes("[EDITAR")));
+    // Un enlace vacío puede dejar un [EDITAR …] dentro de un href, que no se ve en la vista previa
+    $("video_url").classList.toggle("por-editar", v.plantilla === "informacion-programa"
+      && !!v.video_titulo.trim() && !v.video_url.trim());
   }
 
   // Estado inicial
@@ -671,7 +675,7 @@ if (typeof document !== "undefined") {
   marcar("linea", ult.linea || "presencial");
   marcar("plataforma", ult.plataforma || "brevo");
   Object.entries({ f_razon: "razon", f_privacidad: "privacidad", f_correo_online: "correo_online", f_atributo: "atributo" })
-    .forEach(([id, k]) => { $(id).value = memoria.fijos[k] || (k === "atributo" ? "NOMBRE" : k === "razon" ? RAZON_SOCIAL : ""); });
+    .forEach(([id, k]) => { $(id).value = memoria.fijos[k] || (k === "atributo" ? "NOMBRE" : k === "razon" ? RAZON_SOCIAL : k === "privacidad" ? PRIVACIDAD : ""); });
   cargar(radio("plantilla"));
   actualizar();
 
@@ -692,7 +696,11 @@ if (typeof document !== "undefined") {
   $("b-movil").addEventListener("click", () => dispositivo(true));
   // La píldora de estado lleva al siguiente campo por completar
   $("estado").addEventListener("click", () => {
-    const pend = [...form.querySelectorAll(".por-editar")].filter(el => el.offsetParent !== null);
+    let pend = [...form.querySelectorAll(".por-editar")].filter(el => el.offsetParent !== null);
+    if (!pend.length && $("ajustes").querySelector(".por-editar")) {
+      $("ajustes").open = true;
+      pend = [...form.querySelectorAll(".por-editar")].filter(el => el.offsetParent !== null);
+    }
     if (!pend.length) return;
     const i = (pend.indexOf(document.activeElement) + 1) % pend.length;
     pend[i].scrollIntoView({ behavior: "smooth", block: "center" }); pend[i].focus({ preventScroll: true });
