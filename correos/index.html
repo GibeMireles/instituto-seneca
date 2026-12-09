@@ -84,6 +84,11 @@
   input:hover, textarea:hover { border-color: #bfc6d4; }
   input:focus, textarea:focus { outline: none; border-color: var(--oro); box-shadow: 0 0 0 3px rgba(184,137,42,.18); }
   .por-editar { border-color: #e2c27e !important; background: #fffbf2 !important; }
+  .nota-campo { font-size: 12px; color: var(--suave); line-height: 1.5; margin: 6px 0 0; }
+  .img-estado { font-size: 12px; line-height: 1.5; margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; }
+  .img-estado:empty { display: none; }
+  .img-estado.bien { background: var(--ok-fondo); color: var(--ok); }
+  .img-estado.mal { background: var(--aviso-fondo); color: var(--aviso); }
   .fila3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .fila2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .fila3 label, .fila2 label { margin-top: 10px; }
@@ -178,7 +183,7 @@
         <li>Elige el tipo de correo, quién lo firma y desde dónde se envía.</li>
         <li>Cambia los textos. Lo que dice <b>[EDITAR …]</b> hay que llenarlo; esos campos se ven en amarillo. Si dejas un campo vacío, ese bloque desaparece del correo.</li>
         <li>Para poner algo en negritas escribe <b>**así**</b>. Una línea en blanco separa párrafos.</li>
-        <li>Las imágenes van por enlace: súbelas a la biblioteca de imágenes de Brevo (o a la web) y pega aquí su dirección.</li>
+        <li>Las imágenes van por enlace: súbelas a la web del Instituto (WordPress › Medios) y pega aquí su dirección. La biblioteca de Brevo solo da una miniatura pequeña.</li>
         <li>Pulsa <b>Copiar HTML</b>. En Brevo: <i>Campañas › Crear › Editor de código</i> y pegar. En Kommo: plantilla de correo en modo HTML.</li>
       </ol>
       El diseño, la firma, el pie legal y la baja se ponen solos. Lo que escribes se guarda en este navegador.
@@ -240,6 +245,9 @@
         <div id="img-campos">
           <label for="img_url">Enlace de la imagen <span class="ayuda">· 1280 px de ancho</span></label>
           <input type="url" id="img_url" data-campo>
+          <p class="nota-campo">¿Dónde la consigo? Súbela a la web del Instituto: WordPress › <b>Medios › Añadir nuevo</b>, abre la imagen y pulsa <b>«Copiar URL al portapapeles»</b>. Pega aquí ese enlace.
+            No sirven los enlaces de Google Drive, Dropbox o de una página web, ni los de la biblioteca de Brevo (dan una miniatura pequeña).</p>
+          <p class="img-estado" id="img-estado" role="status" aria-live="polite"></p>
           <div class="fila2">
             <div><label for="img_alt">Descripción</label><input type="text" id="img_alt" data-campo></div>
             <div><label for="img_enlace">Al pulsarla, abre <span class="ayuda">(opcional)</span></label><input type="url" id="img_enlace" data-campo></div>
@@ -650,6 +658,34 @@ if (typeof document !== "undefined") {
   // Solo en la vista previa: un nombre de ejemplo en lugar del código del saludo de Brevo o Kommo.
   const ejemplo = h => h.replace(/\{% if contact\.\w+ %\}|\{% endif %\}/g, "").replace(/\{\{ ?contact\.(\w+) ?\}\}/g, (m, k) => k === "name" ? "María López" : "María");
   const aviso = texto => { const a = $("aviso"); a.innerHTML = texto; a.classList.add("ver"); clearTimeout(aviso.t); aviso.t = setTimeout(() => a.classList.remove("ver"), 3200); };
+  // Comprueba que el enlace de la imagen carga de verdad (solo avisa; no cambia el HTML).
+  let imgRevisada = null;
+  function revisarImagen(url, activa) {
+    const e = $("img-estado");
+    url = String(url || "").trim();
+    if (!activa || !url) { imgRevisada = null; e.textContent = ""; e.className = "img-estado"; return; }
+    if (url === imgRevisada) return;
+    imgRevisada = url;
+    const poner = (texto, clase) => { if (imgRevisada === url) { e.textContent = texto; e.className = "img-estado " + clase; } };
+    if (/drive\.google\.com|docs\.google\.com|dropbox\.com|onedrive|1drv\.ms|photos\.app\.goo\.gl|photos\.google\.com/i.test(url)) {
+      return poner("Este enlace es de Drive, Dropbox o Fotos y no se verá en el correo. Sube la imagen a WordPress › Medios y pega el enlace que te da.", "mal");
+    }
+    if (/img-thumb\.mailinblue\.com/i.test(url)) {
+      return poner("Este enlace es la miniatura de la biblioteca de Brevo (400 px de ancho) y se verá borrosa. Sube la imagen a WordPress › Medios y pega ese enlace.", "mal");
+    }
+    if (!/^https:\/\//i.test(url)) return poner("El enlace tiene que empezar por https://", "mal");
+    poner("Comprobando la imagen…", "bien");
+    clearTimeout(revisarImagen.t);
+    revisarImagen.t = setTimeout(() => {
+      const img = new Image();
+      img.onload = () => poner(img.naturalWidth < 600
+        ? `La imagen carga, pero es pequeña (${img.naturalWidth} px de ancho) y puede verse borrosa. Lo ideal es 1280 px.`
+        : `✓ La imagen carga bien (${img.naturalWidth} × ${img.naturalHeight} px).`, img.naturalWidth < 600 ? "mal" : "bien");
+      img.onerror = () => poner("No se pudo cargar la imagen. Revisa que sea el enlace de la imagen (suele terminar en .jpg o .png) y no el de una página.", "mal");
+      img.src = url;
+    }, 500);
+  }
+
   function actualizar() {
     const v = valores();
     memoria.borradores[v.plantilla] = v;
@@ -657,6 +693,7 @@ if (typeof document !== "undefined") {
     memoria.ultima = { plantilla: v.plantilla, linea: v.linea, plataforma: v.plataforma };
     guardar(memoria);
     $("img-campos").classList.toggle("oculto", v.img_pos === "ninguna");
+    revisarImagen(v.img_url, v.img_pos !== "ninguna");
     html = construir(v, memoria.fijos);
     $("vista").srcdoc = ejemplo(html).replace("</body>", RESALTAR + "</body>");
     faltan = (html.match(/\[EDITAR/g) || []).length;
